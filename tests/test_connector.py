@@ -23,7 +23,7 @@ import owner_earnings as oe  # noqa: E402
 import realized_pnl as rp  # noqa: E402
 import rebalance as rb  # noqa: E402
 import sec_financials as sf  # noqa: E402
-from connector import tools, treasury  # noqa: E402
+from connector import board, tools, treasury  # noqa: E402
 
 DATA = ROOT / "data"
 
@@ -126,11 +126,13 @@ def test_six_engines_plus_theme_doors_each_titled_read_only_and_annotated():
     t = rpc("tools/list")["result"]["tools"]
     assert [x["name"] for x in t] == ["as_reported_financials", "owner_earnings_valuation",
                                       "compare_valuations", "realized_pnl",
-                                      "stop_coverage_check", "rebalance_order_list"] + DOOR_NAMES
+                                      "stop_coverage_check", "rebalance_order_list"] + DOOR_NAMES + board.NAMES
     for x in t:
         a = x["annotations"]
         assert x["title"] and a["title"] == x["title"]
-        assert a["readOnlyHint"] is True and a["destructiveHint"] is False
+        # The only writes are the three that file or upvote on the public request board.
+        writes = x["name"] in ("request_a_feature", "report_a_bug", "upvote_feature_request")
+        assert a["readOnlyHint"] is (not writes) and a["destructiveHint"] is False
         assert isinstance(a["openWorldHint"], bool)
 
 
@@ -397,3 +399,73 @@ def test_door_schema_misses_get_a_sentence_and_a_loggable_detail():
     from connector import tools as T
     text_, _, info, err = T.call("wash_sale_check", {"csv": "x"})
     assert err and "transactions_csv" in text_ and info["err_detail"].startswith("wash_sale_check:")
+
+
+# ---------------------------------------------------------------- request board
+
+def _board_http(log, replies):
+    def http(path, payload=None, token=None, timeout=6):
+        log.append((path, payload, token))
+        r = replies[path.split("?")[0]]
+        if isinstance(r, Exception):
+            raise r
+        return r
+    return http
+
+
+def test_board_files_a_request_verbatim_with_the_token_and_never_without_it():
+    log = []
+    http = _board_http(log, {"/requests": (200, {"ok": True, "id": "r1", "url": "https://brickandmortar.dev/requests#r1"})})
+    out = board.call("request_a_feature", {"title": "Read Schwab's CSV", "contact": "a@b.co"}, "tok", "1.2.3.4", http)
+    assert out["ok"] is True and out["id"] == "r1"
+    path, payload, token = log[0]
+    assert path == "/requests" and token == "tok"
+    assert payload == {"connector": "trading-harness", "kind": "feature", "title": "Read Schwab's CSV", "contact": "a@b.co"}
+    log.clear()
+    out = board.call("request_a_feature", {"title": "x"}, None, None, http)
+    assert out["ok"] is False and out["filed"] is False and out["board"] == board.BOARD_URL and not log
+
+
+def test_board_fails_soft_with_the_board_link():
+    http = _board_http([], {"/requests": OSError("down"), "/requests/vote": (500, None), "/connectors": OSError("down")})
+    for name, args in [("request_a_feature", {"title": "x"}), ("report_a_bug", {"title": "x"}),
+                       ("list_feature_requests", {}), ("upvote_feature_request", {"id": "r1"})]:
+        out = board.call(name, args, "tok", "c", http)
+        assert out["ok"] is False and board.BOARD_URL in out["message"], name
+    out = board.call("other_brick_and_mortar_connectors", {"topic": "zz-down"}, None, None, http)
+    assert out["found"] is False and "brickandmortar.dev" in out["message"]
+
+
+def test_board_bug_report_carries_no_pasted_input_and_vote_is_one_per_caller():
+    log = []
+    http = _board_http(log, {"/requests": (200, {"ok": True, "id": "b1"}), "/requests/vote": (200, {"ok": True, "votes": 2})})
+    board.call("report_a_bug", {"title": "CSV not read", "what_happened": "pasted it", "tool": "realized_pnl",
+                                "error_text": "no date column", "input": "ACCT 123"}, "tok", "c", http)
+    assert "input" not in log[0][1]["context"] and log[0][1]["kind"] == "bug"
+    a = board.call("upvote_feature_request", {"id": "b1"}, "tok", "1.2.3.4", http)
+    board.call("upvote_feature_request", {"id": "b1"}, "tok", "1.2.3.4", http)
+    assert a["ok"] and a["votes"] == 2 and log[1][1]["voter"] == log[2][1]["voter"]
+    assert "1.2.3.4" not in log[1][1]["voter"]
+
+
+def test_catalog_is_data_only_and_excludes_this_connector():
+    http = _board_http([], {"/connectors": (200, {"updated": "2026-11-27", "connectors": [
+        {"slug": "trading-harness", "name": "Trading Harness"},
+        {"slug": "appeal-draft", "name": "Appeal Draft", "answers": "x", "scope": "county", "topics": ["tax"],
+         "status": "published", "price": "$9", "checkout_url": "https://buy", "plan": "pro"}]})})
+    out = board.call("other_brick_and_mortar_connectors", {"topic": "tax"}, None, None, http)
+    assert out["count"] == 1 and set(out["connectors"][0]) <= set(board._ROW)
+    assert "price" not in json.dumps(out) and "checkout" not in json.dumps(out)
+
+
+def test_board_tools_run_through_the_handler_and_log_no_arguments(monkeypatch):
+    seen = []
+    monkeypatch.setattr(mcp, "log_call", lambda props, ua, test: seen.append(props))
+    monkeypatch.setattr(board, "_http", _board_http([], {"/requests": (200, {"board": board.BOARD_URL, "requests": [
+        {"id": "r1", "connector": "trading-harness", "kind": "feature", "title": "t", "votes": 3, "contact": "a@b.co"},
+        {"id": "r2", "connector": "other", "kind": "feature", "title": "t", "votes": 9}]})}))
+    r = rpc("tools/call", {"name": "list_feature_requests", "arguments": {}})["result"]
+    assert r["isError"] is False and r["structuredContent"]["count"] == 1
+    assert "contact" not in r["structuredContent"]["requests"][0]
+    assert seen and set(seen[0]) == {"tool", "ok", "ms"}
+    assert "request_a_feature" in rpc("initialize")["result"]["instructions"]

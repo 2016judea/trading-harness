@@ -38,10 +38,14 @@ def call(name, **args):
     return r
 
 
-def test_tools_list_is_the_sixteen_read_only_tools():
+BOARD_WRITES = {"request_a_feature", "report_a_bug", "upvote_feature_request"}
+
+
+def test_tools_list_is_the_sixteen_read_only_tools_plus_the_request_board():
     tools = rpc("tools/list")["result"]["tools"]
-    assert len(tools) == 16
-    assert all(t["annotations"]["readOnlyHint"] and not t["annotations"]["destructiveHint"] for t in tools)
+    assert len(tools) == 21
+    assert all(not t["annotations"]["destructiveHint"] for t in tools)
+    assert {t["name"] for t in tools if not t["annotations"]["readOnlyHint"]} == BOARD_WRITES
 
 
 def test_realized_pnl():

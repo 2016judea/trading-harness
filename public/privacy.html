@@ -39,6 +39,8 @@ a{color:var(--accent)} p.m{color:var(--muted);font-size:14px}
 <p>Each tool call sends one anonymous event to PostHog: which tool, whether it worked, how long it took, how many rows or companies it handled, and which app made the call (Claude, ChatGPT and so on, read from the user agent). No tickers, no amounts, no CSV content. Each event gets a random ID, so calls can't be linked to each other or to a person, and no IP address is stored with it. These events are kept while the connector runs, to see which tools are used and which fail.</p>
 <p>These pages use Vercel Web Analytics, which counts visits without cookies and without storing an IP address.</p>
 
+<h2>Feature requests and bug reports</h2>
+<p>In a chat you can ask the connector to file a feature request or a bug report. Only when you ask, the title you give is posted on Brick &amp; Mortar's public board at <a href="https://brickandmortar.dev/requests">brickandmortar.dev/requests</a>, where anyone can read and upvote it. A contact you choose to add goes to the builder only and stays off the board. A vote is counted against a one-way hash, not your address. (Added November 27, 2026.)</p>
 <h2>Who else handles it</h2>
 <p>Vercel hosts the server and these pages, and keeps short-lived request logs (time, path, IP address) under its own privacy policy. PostHog stores the anonymous events above. Nothing is shared with anyone else, and nothing is sold.</p>
 

@@ -23,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from connector import tools  # noqa: E402
+from connector import board, tools  # noqa: E402
 
 HOME = "https://trading-harness-mcp.vercel.app"
 NAME, TITLE, VERSION = "trading-harness", "Trading Harness", "1.0.0"
@@ -67,11 +67,11 @@ def initialize_result(params: dict) -> dict:
         "serverInfo": {"name": NAME, "title": TITLE, "version": VERSION, "websiteUrl": HOME,
                        "icons": [{"src": f"{HOME}/icon.png", "mimeType": "image/png", "sizes": ["512x512"]},
                                  {"src": f"{HOME}/favicon.svg", "mimeType": "image/svg+xml", "sizes": ["any"]}]},
-        "instructions": tools.SERVER_INSTRUCTIONS,
+        "instructions": tools.SERVER_INSTRUCTIONS + board.INSTRUCTIONS,
     }
 
 
-def handle(msg: dict, ua: str = "", test: bool = False):
+def handle(msg: dict, ua: str = "", test: bool = False, caller: str = ""):
     """One JSON-RPC message -> response dict, or None for a notification."""
     if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or "method" not in msg:
         return {"jsonrpc": "2.0", "id": msg.get("id") if isinstance(msg, dict) else None,
@@ -85,9 +85,18 @@ def handle(msg: dict, ua: str = "", test: bool = False):
     if method == "ping":
         return ok({})
     if method == "tools/list":
-        return ok({"tools": tools.TOOLS})
+        return ok({"tools": tools.TOOLS + board.TOOLS})
     if method == "tools/call":
         name = params.get("name")
+        if name in board.NAMES:
+            # The shared request board and catalog. Arguments are a person's own words and
+            # contact, so nothing from them is logged: tool name and outcome only.
+            t0 = time.time()
+            out = board.call(name, params.get("arguments"), os.environ.get("MCP_FEEDBACK_TOKEN"), caller)
+            log_call({"tool": name, "ok": out.get("ok") is not False and out.get("found") is not False,
+                      "ms": int(1000 * (time.time() - t0))}, ua, test)
+            return ok({"content": [{"type": "text", "text": json.dumps(out, indent=1)}],
+                       "structuredContent": out, "isError": False})
         if name not in tools.IMPL:
             # Which tool names callers reach for that don't exist: the cheapest gap signal.
             log_call({"tool": "unknown", "ok": False, "err": "unknown_tool",
@@ -120,7 +129,7 @@ def handle(msg: dict, ua: str = "", test: bool = False):
 
 def info() -> dict:
     return {"name": NAME, "title": TITLE, "transport": "streamable-http", "endpoint": f"{HOME}/mcp",
-            "tools": tools.TOOL_NAMES, "places_orders": False, "support": tools.SUPPORT}
+            "tools": tools.TOOL_NAMES + board.NAMES, "places_orders": False, "support": tools.SUPPORT}
 
 
 def clean(o):
@@ -180,10 +189,12 @@ class handler(BaseHTTPRequestHandler):
                                     "error": {"code": -32700, "message": "Parse error"}})
         ua = self.headers.get("user-agent") or ""
         test = self.headers.get("x-th-test") == "1"
+        # Only hashed into a board voter id (one vote per caller); never stored or logged.
+        caller = (self.headers.get("x-forwarded-for") or "").split(",")[0].strip()
         if isinstance(msg, list):
-            out = [r for r in (handle(m, ua, test) for m in msg) if r is not None]
+            out = [r for r in (handle(m, ua, test, caller) for m in msg) if r is not None]
             return self._send(200, out) if out else self._send(202)
-        res = handle(msg, ua, test)
+        res = handle(msg, ua, test, caller)
         return self._send(202) if res is None else self._send(200, res)
 
     def log_message(self, *a):  # no request lines in the logs: bodies hold people's own data

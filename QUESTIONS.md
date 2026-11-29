@@ -47,3 +47,13 @@ doesn't exist). Read both before the next pass.
 | unrealized short vs long term | "which of my losses are long-term" | a positions export has no per-lot purchase date; needs a lot-level export |
 | portfolio performance vs S&P | "did I beat the market" | needs a price history feed; same gap as the first row |
 | options P&L | "what did I make on calls" | options rows are set aside (multipliers); needs a contract-aware matcher |
+
+## The request board (2026-11-27)
+
+| theme | user's words | tool | basis |
+|---|---|---|---|
+| can you add X | "can you add …", "I wish it did …", "does it support …" (when it does not) | `request_a_feature`; `list_feature_requests` and `upvote_feature_request` when it is already asked for | inferred (heistclips' board: requests arrive through the connector) |
+| this is broken | "that's wrong", "the link doesn't work", "it errored" | `report_a_bug` | inferred |
+| what else do you make | "do you have one for …", "what other connectors are there" | `other_brick_and_mortar_connectors` | inferred |
+
+A `found: false` or out-of-coverage result names `request_a_feature` in its `next`.
