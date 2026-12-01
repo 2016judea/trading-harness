@@ -203,3 +203,14 @@ words; a contact goes to the builder and is not shown. `other_brick_and_mortar_c
 answers and directory links: no prices, plans or checkout links.
 
 The tool list filed with each directory predates these five. The listings are out of date until they are synced.
+
+## Review findings, 2026-12-01 (addressed)
+
+Anthropic's directory review (mail of 2026-11-30/12-01) flagged the shared Brick & Mortar board tools and
+assistant-directed lines in server instructions. Addressed the same day, live on the server:
+- `report_a_bug`'s `client` param no longer names other assistants ("The assistant client filing this report").
+- The instructions no longer say a result's `next` may name another Brick & Mortar connector;
+  `other_brick_and_mortar_connectors` is described only for when the person asks what else Brick & Mortar makes.
+- `report_a_bug` states which fields are shown on the public board (title, what_happened, expected) and which go
+  to the builder only (tool, input, error_text, client, contact).
+- "Always… / Never… / Do not…" lines aimed at the assistant were rewritten as descriptions of what the tools return.

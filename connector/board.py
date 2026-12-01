@@ -64,13 +64,15 @@ TOOLS = [
           "match the filing, an error. The board is public and the report leaves the person's "
           "own data out: no account numbers, positions or pasted rows. It takes which tool was "
           "used and the exact error text. title and what_happened are the person's own words, "
-          "verbatim. A missing feature is request_a_feature instead. ok true means it was filed.",
+          "verbatim. Shown on the public board: title, what_happened and expected. Sent to the "
+          "builder only, not shown on the board: tool, error_text, client and contact. A missing "
+          "feature is request_a_feature instead. ok true means it was filed.",
           {"title": _s("What went wrong, in a few of the person's own words, under 90 characters"),
            "what_happened": _s(f"What they did and what {P} did instead, in their words. No account numbers, positions or pasted rows"),
            "expected": _s("What they expected to happen"),
            "tool": _s("The tool that failed, by name"),
            "error_text": _s(f"The exact error text {P} returned, if any"),
-           "client": _s("Which assistant this is, e.g. Claude, ChatGPT, Grok"),
+           "client": _s("The assistant client filing this report. Sent to the builder only, not shown on the board"),
            "contact": _s("Optional: email or handle for a reply, verbatim, only if offered. Sent to the builder only.")},
           ["title"], _WRITE),
     _tool("list_feature_requests", f"{P} feature requests",
@@ -95,14 +97,13 @@ TOOLS = [
           [], _READ),
 ]
 
-# The two sentences the contract puts in the server instructions (where instructing is allowed).
+# The sentences the contract adds to the server instructions (descriptive, per the 12/01 directory review).
 INSTRUCTIONS = (
-    f" If the person asks for something {P} does not do, or something it did went wrong, offer "
-    "request_a_feature or report_a_bug and file only after they agree, passing their words "
-    "verbatim; say it was filed only when ok is true, and give the board link. When a result is "
-    "found: false or out of coverage, its next field may name request_a_feature, or another "
-    "Brick & Mortar connector only when that connector answers the question "
-    "(other_brick_and_mortar_connectors lists them)."
+    f" request_a_feature and report_a_bug file something {P} does not do, or something it did "
+    "that went wrong, on Brick & Mortar's public request board in the person's own words, once "
+    "the person wants it filed; ok true in the result means it was filed, and the result carries "
+    "the board link. other_brick_and_mortar_connectors lists Brick & Mortar's other connectors, "
+    "for when the person asks what else Brick & Mortar makes."
 )
 
 
