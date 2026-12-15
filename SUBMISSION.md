@@ -214,3 +214,7 @@ assistant-directed lines in server instructions. Addressed the same day, live on
 - `report_a_bug` states which fields are shown on the public board (title, what_happened, expected) and which go
   to the builder only (tool, input, error_text, client, contact).
 - "Always… / Never… / Do not…" lines aimed at the assistant were rewritten as descriptions of what the tools return.
+
+## Directory listing, 2026-12-14
+
+Rising: tools synced 6 -> 21; one-liner and description now use the words people ask in; board-tool sentence added (request_a_feature, report_a_bug and upvote_feature_request post the person's request to brickandmortar.dev/requests; nothing else the server does sends, publishes, deletes, pays or changes access). Published listing, so no read/write radio and the use cases are locked; Sync then Save, "Changes saved." read back. The support URL is still GitHub issues because the site has no /support page yet.
