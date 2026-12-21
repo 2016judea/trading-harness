@@ -13,7 +13,7 @@ Why this exists: a valuation built on a number typed from memory is a
 valuation of the memory. Every figure printed here carries the fiscal year,
 the form it came from, and the accession number that reported it.
 """
-import argparse, json, sys, os, time, hashlib, urllib.request
+import argparse, json, sys, os, time, hashlib, threading, urllib.request
 from collections import OrderedDict
 
 # SEC requires a real contact address in the User-Agent and BLOCKS clients
@@ -128,19 +128,57 @@ def _cache_dir():
 CACHE = _cache_dir()
 
 
+_LOCKS = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+def _url_lock(url):
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault(url, threading.Lock())
+
+
+def _read_cache(key):
+    try:
+        if (time.time() - os.path.getmtime(key)) < CACHE_TTL:
+            with open(key) as f:
+                return json.load(f)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def get(url):
     """Cached fetch. companyfacts payloads run to several MB and a screen of 30
-    names would otherwise pull ~200MB and get throttled."""
+    names would otherwise pull ~200MB and get throttled.
+
+    One process serves concurrent requests (Vercel runs several tool calls in one
+    instance, and compare.screen uses threads). Threads share a pid, so the old
+    "<key>.<pid>.tmp" name was shared: the first os.replace moved it and every
+    other thread raised FileNotFoundError (2026-12-15, 2026-12-20). So: one fetch
+    per URL at a time, a temp name unique to the writer, and a cache write that
+    can fail without failing the call."""
     key = os.path.join(CACHE, hashlib.md5(url.encode()).hexdigest() + ".json") if CACHE else None
-    if key and os.path.exists(key) and (time.time() - os.path.getmtime(key)) < CACHE_TTL:
-        with open(key) as f:
-            return json.load(f)
-    data = _fetch(url)
     if key:
-        tmp = "%s.%d.tmp" % (key, os.getpid())
-        with open(tmp, "w") as f:
-            json.dump(data, f)
-        os.replace(tmp, key)   # atomic: two threads fetching one name never read half a file
+        hit = _read_cache(key)
+        if hit is not None:
+            return hit
+    with _url_lock(url):
+        if key:   # another thread may have filled it while this one waited
+            hit = _read_cache(key)
+            if hit is not None:
+                return hit
+        data = _fetch(url)
+        if key:
+            tmp = "%s.%d.%d.%s.tmp" % (key, os.getpid(), threading.get_ident(), os.urandom(4).hex())
+            try:
+                with open(tmp, "w") as f:
+                    json.dump(data, f)
+                os.replace(tmp, key)   # atomic: a reader never sees half a file
+            except OSError:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
     return data
 
 
