@@ -23,6 +23,23 @@ further. **Now logged:** `err_detail` (the schema miss, our words plus the argum
 name, never a pasted value) and `attempted` (any tool name a caller reached for that
 doesn't exist). Read both before the next pass.
 
+### A watchlist in one call (logs, 2026-12-15 to 2026-12-29)
+
+People walk a watchlist one ticker at a time, so each of these takes a list as well as
+one ticker (`connector/batch.py`, shipped 2026-12-29).
+
+| theme | user's words | calls in 14 days | tool and argument |
+|---|---|---|---|
+| filings for my list | "pull the financials for these 20" | 65, in runs of about 20, 25 and 13 | `as_reported_financials` `tickers` |
+| is anything on my list cheap | "which of these are undervalued" | 26, ten or more in a row | `is_this_stock_undervalued` `companies` |
+| cash flow across my list | "free cash flow for these" | runs of 3 to 5 | `free_cash_flow_history` `tickers` |
+| what growth my list prices in | "what growth is each of these priced for" | runs of 3 to 5 | `growth_priced_into_stock` `companies` |
+
+The words are inferred; the runs are measured. Call counts fall from here while work
+rises, so read `items` (tickers in the call) and `not_done` on `mcp_tool_call`, not calls.
+`err` now separates `no_annual_figures` (a new listing with no annual report yet) and
+`no_company_facts` (SEC has no XBRL data, SPY for one) from `input`.
+
 ## Inferred themes, each with a door (shipped 2026-11-22)
 
 | theme | user's words | tool | engine |

@@ -225,20 +225,21 @@ _spec = [
           "from its SEC filings: value per share on three anchors, the price's gap to each, a "
           "margin-of-safety ladder, and the growth the price requires. Same engine as "
           "owner_earnings_valuation. Returns refused, with the reason, when the business has no "
-          "durable owner earnings to value. "
+          "durable owner earnings to value. Takes one ticker and price, or a watchlist in companies. "
           "Example questions: \"Is Coca-Cola undervalued at $70?\"; \"What's Deere's intrinsic "
-          "value?\"; \"Is MSFT overvalued right now?\"",
-          {"ticker": TICKER, "price": PRICE, "long_bond_pct": BOND,
+          "value?\"; \"Is MSFT overvalued right now?\"; \"Which names on my watchlist look undervalued?\"",
+          {"ticker": TICKER, "price": PRICE, "companies": T.PRICED, "long_bond_pct": BOND,
            "hurdle_pct": {"type": "number", "minimum": 3, "maximum": 30,
                           "description": "Required return, % (default 10)"}},
-          ["ticker", "price"], True, _undervalued),
+          [], True, _undervalued),
     _door("growth_priced_into_stock", "Growth Priced Into a Stock",
           "The owner-earnings growth a share price requires over 10 years (a reverse DCF) at 8, "
           "9, 10 and 12% required returns, from the company's SEC filings, followed by the full "
           "owner-earnings valuation. The reading that does not depend on a chosen hurdle rate. "
+          "Takes one ticker and price, or a watchlist in companies. "
           "Example questions: \"What growth is priced into Nvidia?\"; \"What does the market "
           "expect from Costco at $900?\"; \"Reverse DCF on KO\"",
-          {"ticker": TICKER, "price": PRICE, "long_bond_pct": BOND}, ["ticker", "price"], True,
+          {"ticker": TICKER, "price": PRICE, "companies": T.PRICED, "long_bond_pct": BOND}, [], True,
           _growth_priced_in),
     _door("which_stock_is_cheapest", "Which Stock Is Cheapest",
           "Ranks two or more companies by the gap between price and owner-earnings value, from "
@@ -250,12 +251,14 @@ _spec = [
     _door("free_cash_flow_history", "Free Cash Flow History",
           "A company's free cash flow by fiscal year (operating cash flow minus capital "
           "expenditure) with both inputs, as reported on its annual SEC filings, plus the filing "
-          "links. "
+          "links. Takes one ticker, or a watchlist in tickers. "
           "Example questions: \"What's Apple's free cash flow?\"; \"Has Ford's free cash flow "
           "grown?\"; \"10 years of FCF for COST\"",
-          {"ticker": TICKER, "years": {"type": "integer", "minimum": 3, "maximum": 15,
-                                       "description": "Fiscal years of history (default 10)"}},
-          ["ticker"], True, _fcf),
+          {"ticker": TICKER, "tickers": T.TICKERS,
+           "years": {"type": "integer", "minimum": 3, "maximum": 15,
+                     "description": "Fiscal years of history (default 10; with more than 3 "
+                                    "tickers, default and maximum 5)"}},
+          [], True, _fcf),
     _door("dividends_and_buybacks", "Dividends and Buybacks",
           "Cash a company returned to shareholders by fiscal year, dividends paid and shares "
           "repurchased, beside its free cash flow, as reported on its annual SEC filings. "
@@ -318,7 +321,7 @@ def _borrow(name, key):
 DOORS, IMPL = [], {}
 for d, run in _spec:
     props = d["inputSchema"]["properties"]
-    if "companies" in props:
+    if "companies" in props and props["companies"] is None:
         props["companies"] = _borrow("compare_valuations", "companies")
     if d["name"] == "positions_without_stop_loss":
         props["orders_csv"] = _borrow("stop_coverage_check", "orders_csv")

@@ -91,8 +91,10 @@ def refusal(ni_last, oe_window, oe_over_fcf):
 
 def latest_shares(fx):
     """Latest dei:EntityCommonStockSharesOutstanding, by filing date."""
-    return sorted(fx["dei"]["EntityCommonStockSharesOutstanding"]["units"]["shares"],
-                  key=lambda x: x.get("filed", ""))[-1]["val"]
+    rows = fx["dei"]["EntityCommonStockSharesOutstanding"]["units"]["shares"]
+    if not rows:
+        raise KeyError("EntityCommonStockSharesOutstanding")
+    return max(enumerate(rows), key=lambda x: (x[1].get("filed", ""), x[0]))[1]["val"]
 
 
 def valuation(ticker, price=None, bond=None, shares=None, growth=4.0, hurdle=10.0,
@@ -230,7 +232,7 @@ def main():
     try:
         v = valuation(a.ticker, a.price, a.bond, a.shares, a.growth, a.hurdle,
                       a.terminal, a.years)
-    except (sf.MissingContact, sf.TickerNotFound) as e:
+    except (sf.MissingContact, sf.TickerNotFound, sf.NoCompanyFacts) as e:
         sys.exit(str(e))
     report(v)
 

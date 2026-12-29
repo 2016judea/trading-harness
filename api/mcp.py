@@ -45,7 +45,7 @@ def log_call(props: dict, ua: str, test: bool) -> None:
     Anthropic, not people. A random id per call and no person profile."""
     if os.environ.get("TH_NO_ANALYTICS"):
         return
-    safe = {k: props[k] for k in ("tool", "ok", "ms", "err", "n_rows", "n_lots", "n_tickers",
+    safe = {k: props[k] for k in ("tool", "ok", "ms", "err", "n_rows", "n_lots", "n_tickers", "items", "not_done",
                                   "refused", "critical", "err_detail", "attempted") if props.get(k) is not None}
     body = {"api_key": PH_KEY, "event": "mcp_tool_call", "distinct_id": "mcp_" + uuid.uuid4().hex,
             "properties": {**safe, "client": _client(ua), "test": True if test else None,
@@ -188,7 +188,7 @@ class handler(BaseHTTPRequestHandler):
             return self._send(400, {"jsonrpc": "2.0", "id": None,
                                     "error": {"code": -32700, "message": "Parse error"}})
         ua = self.headers.get("user-agent") or ""
-        test = self.headers.get("x-th-test") == "1"
+        test = "1" in (self.headers.get("x-mcp-test"), self.headers.get("x-th-test"))
         # Only hashed into a board voter id (one vote per caller); never stored or logged.
         caller = (self.headers.get("x-forwarded-for") or "").split(",")[0].strip()
         if isinstance(msg, list):

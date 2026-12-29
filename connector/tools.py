@@ -62,6 +62,9 @@ SERVER_INSTRUCTIONS = (
     "growth_priced_into_stock, which_stock_is_cheapest, free_cash_flow_history, "
     "dividends_and_buybacks, short_vs_long_term_capital_gains, wash_sale_check, "
     "tax_loss_harvest_candidates, trading_win_rate, positions_without_stop_loss. "
+    "as_reported_financials and free_cash_flow_history take a watchlist in tickers, and "
+    "is_this_stock_undervalued and growth_priced_into_stock take one in companies, each with "
+    "its own price and price date: up to 25 in one call. "
     "This is not investment advice."
 )
 
@@ -79,6 +82,26 @@ BOND = {"type": "number", "minimum": 0.1, "maximum": 20,
                        "30-year Treasury par yield, fetched from treasury.gov"}
 PRICE = {"type": "number", "exclusiveMinimum": 0, "description": "Share price in dollars"}
 
+# A watchlist in one call (connector/batch.py). The cap is measured, not guessed: see
+# BATCH_CAP there. Neither `ticker` nor the list is in `required`, because a call carries
+# one or the other; batch.check() says so in words when it carries neither.
+BATCH_CAP = 25
+TICKERS = {"type": "array", "minItems": 1, "maxItems": BATCH_CAP, "items": TICKER,
+           "description": f"A watchlist, 1 to {BATCH_CAP} tickers, in place of ticker. Each gets its "
+                          "own result or its own error; up to 3 come back in full, longer lists as "
+                          "compact rows, and any not reached in time are listed in not_done"}
+PRICED = {"type": "array", "minItems": 1, "maxItems": BATCH_CAP,
+          "items": {"type": "object", "additionalProperties": False,
+                    "required": ["ticker", "price"],
+                    "properties": {"ticker": TICKER, "price": PRICE,
+                                   "price_date": {"type": "string",
+                                                  "description": "Date of that price, YYYY-MM-DD; "
+                                                                 "returned beside it"}}},
+          "description": f"A watchlist, 1 to {BATCH_CAP} companies, each with its own share price and "
+                         "that price's date, in place of ticker and price. Each gets its own result, "
+                         "refusal or error; up to 3 come back in full, longer lists as compact "
+                         "rows, and any not reached in time are listed in not_done"}
+
 TOOLS = [
     {
         "name": "as_reported_financials",
@@ -91,13 +114,17 @@ TOOLS = [
             "fiscal year, with the XBRL tag behind each line and the filing each year came "
             "from. Optionally a trailing-twelve-month column built from 10-Q year-to-date "
             "facts. Keyed on the period a fact covers, not the filing it appeared in. "
-            'Examples: {"ticker": "KO"}; {"ticker": "CTVA", "years": 5, "ttm": true}.'),
+            "Takes one ticker, or a watchlist in tickers. "
+            'Examples: {"ticker": "KO"}; {"ticker": "CTVA", "years": 5, "ttm": true}; '
+            '{"tickers": ["KO", "PEP", "DE", "MSFT"]}.'),
         "inputSchema": {"type": "object", "properties": {
             "ticker": TICKER,
+            "tickers": TICKERS,
             "years": {"type": "integer", "minimum": 1, "maximum": 15,
-                      "description": "Fiscal years, most recent last (default 10)"},
+                      "description": "Fiscal years, most recent last (default 10; with more than "
+                                     "3 tickers, default 3 and at most 5)"},
             "ttm": {"type": "boolean", "description": "Add trailing twelve months (default false)"},
-        }, "required": ["ticker"], "additionalProperties": False},
+        }, "required": [], "additionalProperties": False},
         "annotations": _ann("As-reported financials", True),
     },
     {
@@ -258,7 +285,12 @@ TOOL_NAMES = [t["name"] for t in TOOLS]
 
 
 class ToolError(ValueError):
-    """An answer, not a crash: the message goes back to the model as isError."""
+    """An answer, not a crash: the message goes back to the model as isError.
+    `code` is what the call log records as `err`."""
+
+    def __init__(self, msg, code="input"):
+        super().__init__(msg)
+        self.code = code
 
 
 # ------------------------------------------------------------------ helpers
@@ -321,6 +353,11 @@ def _sec(fn):
     except sf.TickerNotFound as e:
         raise ToolError(str(e) + ". Only companies that file with the SEC are covered "
                         "(US-listed, including foreign filers of 20-F/40-F).")
+    except sf.NoCompanyFacts:
+        raise ToolError("SEC has this ticker on file but publishes no XBRL financial data for it, "
+                        "so there are no reported figures to return. That is usual for "
+                        "exchange-traded funds and trusts (SPY, for one), which don't file "
+                        "company financial statements in that form.", "no_company_facts")
     except sf.MissingContact:
         raise ToolError(NO_SEC)
     except treasury.BondUnavailable as e:
@@ -351,6 +388,13 @@ def as_reported_financials(args):
 
     b, filings, ttm = _sec(run)
     fys = b["fiscal_years"]
+    if not fys:
+        raise ToolError(f"{b['name']} ({b['ticker']}) files with the SEC, but its XBRL data has no "
+                        "annual figures (10-K, 20-F or 40-F) for the lines this reads, so there "
+                        "is no fiscal year to show. That is usual for a company that listed "
+                        "recently and hasn't filed its first annual report, and for some funds. "
+                        f"Filings: https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={b['cik']}",
+                        "no_annual_figures")
     data = {k: {str(fy): _f(v) for fy, v in row.items()} for k, row in b["data"].items() if row}
     lines = [f"**{b['name']} ({b['ticker']})**, CIK {b['cik']}. As reported, annual filings, "
              f"fiscal years {fys[0]}-{fys[-1]} ($M unless noted).", "",
@@ -780,7 +824,7 @@ def check_args(name: str, args: dict) -> None:
         if t == "array":
             if len(v) < p.get("minItems", 0) or len(v) > p.get("maxItems", 10**6):
                 raise ToolError(f"{name}: '{k}' takes {p.get('minItems')} to {p.get('maxItems')} items.")
-            for it in v:
+            for it in v if name not in _batch.TOOLS else ():   # a watchlist answers per item
                 if not isinstance(it, dict) or not isinstance(it.get("ticker"), str) or \
                         isinstance(it.get("price"), bool) or not isinstance(it.get("price"), (int, float)) \
                         or it["price"] <= 0:
@@ -791,20 +835,24 @@ def call(name: str, args: dict):
     """-> (text, structured, info, is_error). Never raises for a bad input."""
     args = dict(args or {})
     try:
+        if name in _batch.TOOLS:
+            _batch.check(name, args)
         check_args(name, args)
     except ToolError as e:
         # Schema misses carry only our own words and an argument name, never a pasted
         # value, so they are safe to log and say which argument callers get wrong.
         return str(e), None, {"err": "input", "err_detail": str(e)[:120]}, True
+    n = {"items": _batch.size(name, args)} if name in _batch.TOOLS else {}
     try:
-        text, structured, info = IMPL[name](args)
-        return text, structured, info, False
+        text, structured, info = _batch.run(name, args) if name in _batch.TOOLS else IMPL[name](args)
+        return text, structured, {**n, **info}, False
     except (ToolError, inputs.InputError) as e:
-        return str(e), None, {"err": "input"}, True
+        return str(e), None, {**n, "err": getattr(e, "code", "input")}, True
 
 
 # Theme doors (connector/themes.py): named front doors over the six engines above.
 from . import themes as _themes  # noqa: E402  (imports this module, so it loads last)
+from . import batch as _batch  # noqa: E402
 
 TOOLS += _themes.DOORS
 IMPL.update(_themes.IMPL)

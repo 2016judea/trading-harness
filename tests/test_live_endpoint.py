@@ -25,7 +25,7 @@ EX = {n: (ROOT / "data" / f"example_{n}.csv").read_text() for n in ("transaction
 def rpc(method, params=None):
     req = urllib.request.Request(URL, data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method,
                                                        "params": params or {}}).encode(),
-                                 headers={"content-type": "application/json", "x-th-test": "1",
+                                 headers={"content-type": "application/json", "x-mcp-test": "1",
                                           "accept": "application/json, text/event-stream"})
     with urllib.request.urlopen(req, timeout=90) as r:
         return json.load(r)

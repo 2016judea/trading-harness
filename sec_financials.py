@@ -13,7 +13,7 @@ Why this exists: a valuation built on a number typed from memory is a
 valuation of the memory. Every figure printed here carries the fiscal year,
 the form it came from, and the accession number that reported it.
 """
-import argparse, json, sys, os, time, hashlib, threading, urllib.request
+import argparse, json, sys, os, time, hashlib, threading, urllib.error, urllib.request
 from collections import OrderedDict
 
 # SEC requires a real contact address in the User-Agent and BLOCKS clients
@@ -29,6 +29,11 @@ NO_CONTACT = ("Set SEC_USER_AGENT, e.g.\n"
 
 class MissingContact(RuntimeError):
     """SEC_USER_AGENT is unset. The CLIs exit with NO_CONTACT; the server says so."""
+
+
+class NoCompanyFacts(Exception):
+    """SEC knows the filer but serves no XBRL company facts for it (HTTP 404):
+    SPY, for one. 2026-12-29."""
 
 
 class TickerNotFound(LookupError):
@@ -182,14 +187,37 @@ def get(url):
     return data
 
 
+# SEC's fair-access limit is 10 requests a second. Every pull in this process, single
+# call or watchlist, takes the next slot here, so threads together stay at 8 a second.
+SEC_SPACING = 0.125
+_slot_lock = threading.Lock()
+_next_slot = 0.0
+
+
+def _wait_for_slot():
+    global _next_slot
+    with _slot_lock:
+        now = time.monotonic()
+        at = max(now, _next_slot)
+        _next_slot = at + SEC_SPACING
+    if at > now:
+        time.sleep(at - now)
+
+
 def _fetch(url):
     ua = os.environ.get("SEC_USER_AGENT", "")
     if not ua:
         raise MissingContact(NO_CONTACT)
     req = urllib.request.Request(url, headers={"User-Agent": ua,
                                                "Accept-Encoding": "gzip, deflate"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        raw = r.read()
+    _wait_for_slot()
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            raw = r.read()
+    except urllib.error.HTTPError as e:
+        if e.code == 404 and "/companyfacts/" in url:
+            raise NoCompanyFacts("SEC has no XBRL company facts for this filer") from e
+        raise
     if raw[:2] == b"\x1f\x8b":
         import gzip; raw = gzip.decompress(raw)
     return json.loads(raw)
@@ -319,7 +347,7 @@ def fmt(v):
 def main():
     try:
         _main()
-    except (MissingContact, TickerNotFound) as e:
+    except (MissingContact, TickerNotFound, NoCompanyFacts) as e:
         sys.exit(str(e))
 
 

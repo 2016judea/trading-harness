@@ -4,7 +4,7 @@
     python3 scripts/live_cases.py [endpoint]
 
 One line per case: PASS, FAIL, or BLOCKED (a valuation case while the server's SEC
-contact is unset). Calls carry x-th-test: 1, so analytics marks them as tests.
+contact is unset). Calls carry x-mcp-test: 1, so analytics marks them as tests.
 Prices are fixed test inputs, not quotes. Exit 0 only when every case passes.
 Standard library only, so it runs on any python3.
 """
@@ -34,7 +34,7 @@ def rpc(method, params=None):
                                                        "params": params or {}}).encode(),
                                  headers={"content-type": "application/json",
                                           "accept": "application/json, text/event-stream",
-                                          "x-th-test": "1", "user-agent": "th-live-cases"})
+                                          "x-mcp-test": "1", "user-agent": "th-live-cases"})
     with urllib.request.urlopen(req, timeout=90) as r:
         return json.load(r)
 
