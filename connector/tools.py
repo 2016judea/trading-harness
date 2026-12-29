@@ -122,7 +122,7 @@ TOOLS = [
             "tickers": TICKERS,
             "years": {"type": "integer", "minimum": 1, "maximum": 15,
                       "description": "Fiscal years, most recent last (default 10; with more than "
-                                     "3 tickers, default 3 and at most 5)"},
+                                     "3 tickers, default 3 and at most 5; with more than 15, at most 3)"},
             "ttm": {"type": "boolean", "description": "Add trailing twelve months (default false)"},
         }, "required": [], "additionalProperties": False},
         "annotations": _ann("As-reported financials", True),
@@ -392,7 +392,9 @@ def as_reported_financials(args):
         raise ToolError(f"{b['name']} ({b['ticker']}) files with the SEC, but its XBRL data has no "
                         "annual figures (10-K, 20-F or 40-F) for the lines this reads, so there "
                         "is no fiscal year to show. That is usual for a company that listed "
-                        "recently and hasn't filed its first annual report, and for some funds. "
+                        "recently and hasn't filed its first annual report, for some funds, and for "
+                        "a company that reorganised under a new holding company: the new one has its "
+                        "own SEC number, and earlier annual reports stay under the old one. "
                         f"Filings: https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={b['cik']}",
                         "no_annual_figures")
     data = {k: {str(fy): _f(v) for fy, v in row.items()} for k, row in b["data"].items() if row}

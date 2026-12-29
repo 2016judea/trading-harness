@@ -37,7 +37,8 @@ one ticker (`connector/batch.py`, shipped 2026-12-29).
 
 The words are inferred; the runs are measured. Call counts fall from here while work
 rises, so read `items` (tickers in the call) and `not_done` on `mcp_tool_call`, not calls.
-`err` now separates `no_annual_figures` (a new listing with no annual report yet) and
+`err` now separates `no_annual_figures` (a new listing, or a company now
+under a new SEC number: XOM and SYY on 2026-12-29) and
 `no_company_facts` (SEC has no XBRL data, SPY for one) from `input`.
 
 ## Inferred themes, each with a door (shipped 2026-11-22)

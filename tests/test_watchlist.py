@@ -156,10 +156,18 @@ def test_one_or_the_other_and_repeats_and_cap():
     assert call("as_reported_financials", ticker="HLTH", tickers=None) == call("as_reported_financials", ticker="HLTH")
 
 
+@pytest.mark.parametrize("n, asked, got", [(4, None, 3), (15, 10, 5), (16, 10, 3), (25, 2, 2)])
+def test_years_shrink_as_the_list_grows(n, asked, got):
+    s = call("as_reported_financials", tickers=[f"T{i:02d}" for i in range(3, 3 + n)],
+             **({"years": asked} if asked else {}))["structuredContent"]
+    assert [len(x["fiscal_years"]) for x in s["results"]] == [got] * n
+
+
 def test_no_annual_figures_is_explained_not_an_index_error():
     for name in ("as_reported_financials", "free_cash_flow_history", "dividends_and_buybacks"):
         r = call(name, ticker="NEWCO")
         assert r["isError"] and "annual" in text(r)
+    assert "new holding company" in text(call("as_reported_financials", ticker="NEWCO"))
     assert tools.call("as_reported_financials", {"ticker": "NEWCO"})[2]["err"] == "no_annual_figures"
     assert tools.call("as_reported_financials", {"ticker": "TRUST"})[2]["err"] == "no_company_facts"
 

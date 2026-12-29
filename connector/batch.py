@@ -27,6 +27,9 @@ BUDGET_S = 25.0      # answered well inside the function's 60 s
 FULL_UP_TO = 3       # this many come back as the whole single-ticker result
 COMPACT_YEARS = 3
 COMPACT_YEARS_MAX = 5
+# as_reported_financials has 20-odd lines a year: 25 tickers came to 66 KB at 5 years and
+# 45 KB at 3 (live, 2026-12-29), so past this many tickers it stays at COMPACT_YEARS.
+LONG_LIST = 15
 
 # tool -> (list argument, single-ticker function, single-call required arguments)
 TOOLS = {
@@ -247,8 +250,10 @@ def run(name, args):
     shared = {k: v for k, v in args.items() if k != key and v is not None}
     compact = len(items) > FULL_UP_TO
     if compact and key == "tickers":
-        default = COMPACT_YEARS if name == "as_reported_financials" else COMPACT_YEARS_MAX
-        shared["years"] = min(int(shared.get("years") or default), COMPACT_YEARS_MAX)
+        wide = name == "as_reported_financials"
+        default = COMPACT_YEARS if wide else COMPACT_YEARS_MAX
+        most = COMPACT_YEARS if wide and len(items) > LONG_LIST else COMPACT_YEARS_MAX
+        shared["years"] = min(int(shared.get("years") or default), most)
     if key == "companies":     # one yield for the whole list, fetched before the clock starts
         T._sec(lambda: T._bond(shared))
 
